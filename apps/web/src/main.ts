@@ -4,6 +4,7 @@ import { el } from "./dom.ts";
 import { showEntry, supportsWebGL2 } from "./entry.ts";
 import { type ClientFeature, type ClientFeatureContext, createMuted } from "./feature.ts";
 import { chatFeature } from "./features/chat.ts";
+import { voiceFeature } from "./features/voice/index.ts";
 import { language, tr } from "./i18n/index.ts";
 import { browserStorage, loadIdentity, saveIdentity } from "./identity-store.ts";
 import { connect, type Net } from "./net.ts";
@@ -54,7 +55,7 @@ async function join(identity: Identity): Promise<Net> {
 }
 
 /** Add new social features here. */
-const features: ClientFeature[] = [chatFeature];
+const features: ClientFeature[] = [chatFeature, voiceFeature()];
 
 const isPhone = matchMedia("(pointer: coarse)").matches;
 
@@ -71,7 +72,7 @@ async function enterWorld(identity: Identity): Promise<void> {
     manifest: placeholderWorld,
     root,
     hud,
-    quality: isPhone ? "phone" : "desktop",
+    quality: isPhone || new URLSearchParams(location.search).has("light") ? "phone" : "desktop",
     onGraphicsLost: () =>
       showMessage(tr("graphicsLost"), { label: tr("reload"), run: () => location.reload() }),
   });
@@ -87,12 +88,13 @@ async function enterWorld(identity: Identity): Promise<void> {
     cameraYaw: world.cameraYaw,
     muted: createMuted(),
     bubble: world.say,
+    showSpeaking: world.showSpeaking,
     onFrame: world.onFrame,
   };
   const removals = features.map((feature) => feature.mount(context));
 
-  if (import.meta.env.DEV) {
-    // For the end-to-end tests. Left out of production builds.
+  if (import.meta.env.DEV || import.meta.env.VITE_TEST_HOOKS) {
+    // For the end-to-end tests. Left out of the real production build.
     Object.assign(window, {
       __pazar: {
         self: world.self,

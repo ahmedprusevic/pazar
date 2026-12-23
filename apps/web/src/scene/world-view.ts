@@ -31,6 +31,7 @@ export interface WorldView {
   self(): Pose;
   cameraYaw(): number;
   say(sessionId: string, text: string): void;
+  showSpeaking(ids: ReadonlySet<string>): void;
   onFrame(handler: (dt: number) => void): () => void;
   close(): void;
 }
@@ -135,6 +136,7 @@ export async function openWorld(options: {
     self: () => pose,
     cameraYaw: () => view.yaw,
     say: (sessionId, text) => crowd.say(sessionId, text),
+    showSpeaking: (ids) => crowd.showSpeaking(ids),
     onFrame: (handler) => {
       frameHandlers.add(handler);
       return () => frameHandlers.delete(handler);

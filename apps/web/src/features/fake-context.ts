@@ -32,6 +32,7 @@ export function fakeContext() {
     cameraYaw: () => 0,
     muted: createMuted(),
     bubble: (sessionId, text) => void bubbles.push({ sessionId, text }),
+    showSpeaking: () => {},
     onFrame: (handler) => {
       frames.add(handler);
       return () => frames.delete(handler);

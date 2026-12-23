@@ -11,7 +11,8 @@
     "lint": "biome ci --colors=off .",
     "format": "biome check --write .",
     "bots": "pnpm --filter @pazar/server exec tsx scripts/bots.ts",
-    "types": "pnpm -r --parallel run types",
+    "e2e": "playwright test",
+    "types": "pnpm -r --parallel run types && tsc --noEmit -p e2e",
     "test": "vitest run",
     "check": "pnpm run \"/^(lint|types|test)$/\""
   },

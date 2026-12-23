@@ -327,3 +327,33 @@ button {
     bottom: max(1rem, env(safe-area-inset-bottom));
   }
 }
+
+.voice {
+  position: absolute;
+  right: max(0.75rem, env(safe-area-inset-right));
+  bottom: max(0.75rem, env(safe-area-inset-bottom));
+  display: grid;
+  gap: 0.4rem;
+  justify-items: end;
+  max-width: 15rem;
+}
+.voice span {
+  order: -1;
+  padding: 0.3rem 0.7rem;
+  border-radius: 8px;
+  background: var(--panel);
+  font-size: 0.9rem;
+  text-align: right;
+}
+.voice button[aria-pressed="true"] {
+  background: #7dd694;
+}
+@media (pointer: coarse) {
+  .voice {
+    top: max(0.75rem, env(safe-area-inset-top));
+    bottom: auto;
+  }
+  .voice span {
+    order: 1;
+  }
+}

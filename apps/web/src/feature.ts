@@ -34,6 +34,8 @@ export interface ClientFeatureContext {
   muted: Muted;
   /** Shows text above someone's head for a few seconds. */
   bubble(sessionId: string, text: string): void;
+  /** Marks the people who are talking right now. */
+  showSpeaking(ids: ReadonlySet<string>): void;
   onFrame(handler: (dt: number) => void): () => void;
 }
 

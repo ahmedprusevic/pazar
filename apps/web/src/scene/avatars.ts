@@ -24,6 +24,9 @@ const LABELLED = 30;
 const SPEECH_MS = 6000;
 const SKIN_TONES = ["#e8bd9b", "#d9a47c", "#c68c63", "#f0cdb0"];
 const TROUSERS = "#2c313a";
+/** Tints for the letters of a name. */
+const TALKING = "#7dff9b";
+const SILENT = "#ffffff";
 const HAIR = "#3a2a20";
 
 /** Width, height and depth of each character relative to the first. */
@@ -131,6 +134,7 @@ export class AvatarCrowd {
   #names = new Map<string, Sprite>();
   #speech = new Map<string, { label: Sprite; until: number }>();
 
+  #speaking: ReadonlySet<string> = new Set();
   #self: string;
 
   constructor(scene: Scene, detailedMax: number, capacity: number, self: string) {
@@ -183,6 +187,10 @@ export class AvatarCrowd {
     this.#speech.set(sessionId, { label, until: performance.now() + SPEECH_MS });
   }
 
+  showSpeaking(ids: ReadonlySet<string>): void {
+    this.#speaking = ids;
+  }
+
   dispose(): void {
     for (const label of this.#names.values()) disposeLabel(label);
     for (const { label } of this.#speech.values()) disposeLabel(label);
@@ -231,6 +239,7 @@ export class AvatarCrowd {
         this.#names.set(peer.sessionId, label);
         this.#scene.add(label);
       }
+      label.material.color.set(this.#speaking.has(peer.sessionId) ? TALKING : SILENT);
       label.position.set(pose.x, pose.y + 1.9, pose.z);
     }
     for (const [sessionId, { label, until }] of this.#speech) {
