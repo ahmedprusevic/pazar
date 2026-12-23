@@ -219,3 +219,111 @@ button {
   border-radius: 50%;
   background: rgb(243 236 224 / 65%);
 }
+
+.chat {
+  position: absolute;
+  bottom: max(0.75rem, env(safe-area-inset-bottom));
+  left: max(0.75rem, env(safe-area-inset-left));
+  width: min(22rem, calc(100% - 1.5rem));
+  padding: 0.6rem;
+  border-radius: 12px;
+  background: var(--panel);
+}
+.chat summary {
+  padding: 0.25rem 0.4rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.log {
+  max-height: 11rem;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+.log p {
+  margin: 0;
+  padding: 0.2rem 0.4rem;
+  line-height: 1.4;
+}
+.log .world strong {
+  color: var(--accent);
+}
+.chat .status {
+  margin: 0;
+  padding: 0.2rem 0.4rem;
+  color: #ffb4a3;
+}
+.chat .status:empty {
+  display: none;
+}
+.tabs,
+.compose {
+  display: flex;
+  gap: 0.4rem;
+  margin-top: 0.4rem;
+}
+.compose input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 0.75rem;
+  border: 1px solid #59606a;
+  border-radius: 8px;
+  background: #262b31;
+  font-size: 1rem;
+}
+.tab {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 36px;
+  padding: 0 0.8rem;
+  border-radius: 8px;
+  color: var(--quiet);
+  cursor: pointer;
+}
+.tab input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.tab:has(:checked) {
+  background: #3a4149;
+  color: var(--ink);
+}
+.tab:has(:focus-visible) {
+  outline: 3px solid var(--accent);
+}
+.people ul {
+  max-height: 12rem;
+  margin: 0;
+  padding: 0 0.4rem;
+  overflow-y: auto;
+  list-style: none;
+}
+.people li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  overflow-wrap: anywhere;
+}
+.people button {
+  background: transparent;
+  color: var(--accent);
+}
+@media (pointer: coarse) {
+  /* The bottom of the screen belongs to the thumbs. */
+  .chat {
+    top: max(0.75rem, env(safe-area-inset-top));
+    bottom: auto;
+  }
+  .chat:not([open]) {
+    width: auto;
+  }
+  .help {
+    top: auto;
+    bottom: max(1rem, env(safe-area-inset-bottom));
+  }
+}

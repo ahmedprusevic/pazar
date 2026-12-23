@@ -2,6 +2,8 @@ import type { Identity } from "@pazar/shared";
 import { placeholderWorld } from "@pazar/world";
 import { el } from "./dom.ts";
 import { showEntry, supportsWebGL2 } from "./entry.ts";
+import { type ClientFeature, type ClientFeatureContext, createMuted } from "./feature.ts";
+import { chatFeature } from "./features/chat.ts";
 import { language, tr } from "./i18n/index.ts";
 import { browserStorage, loadIdentity, saveIdentity } from "./identity-store.ts";
 import { connect, type Net } from "./net.ts";
@@ -51,6 +53,9 @@ async function join(identity: Identity): Promise<Net> {
   }
 }
 
+/** Add new social features here. */
+const features: ClientFeature[] = [chatFeature];
+
 const isPhone = matchMedia("(pointer: coarse)").matches;
 
 async function enterWorld(identity: Identity): Promise<void> {
@@ -74,6 +79,17 @@ async function enterWorld(identity: Identity): Promise<void> {
   hud.append(
     el("p", { className: "help", textContent: tr(isPhone ? "helpTouch" : "helpKeyboard") }),
   );
+
+  const context: ClientFeatureContext = {
+    net,
+    hud,
+    self: world.self,
+    cameraYaw: world.cameraYaw,
+    muted: createMuted(),
+    bubble: world.say,
+    onFrame: world.onFrame,
+  };
+  const removals = features.map((feature) => feature.mount(context));
 
   if (import.meta.env.DEV) {
     // For the end-to-end tests. Left out of production builds.
@@ -99,6 +115,7 @@ async function enterWorld(identity: Identity): Promise<void> {
       hide = showMessage(tr("lost"), {
         label: tr("rejoin"),
         run: () => {
+          for (const remove of removals) remove();
           world.close();
           root.replaceChildren();
           void enterWorld(identity);
