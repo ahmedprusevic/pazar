@@ -8,7 +8,10 @@ import { voiceFeature } from "./features/voice/index.ts";
 import { language, tr } from "./i18n/index.ts";
 import { browserStorage, loadIdentity, saveIdentity } from "./identity-store.ts";
 import { connect, type Net } from "./net.ts";
+import type { openWorld, WorldView } from "./scene/world-view.ts";
 import "./style.css";
+
+type OpenWorld = typeof openWorld;
 
 const root = document.querySelector<HTMLElement>("#app")!;
 document.documentElement.lang = language;
@@ -57,6 +60,20 @@ async function join(identity: Identity): Promise<Net> {
 /** Add new social features here. */
 const features: ClientFeature[] = [chatFeature, voiceFeature()];
 
+const load3D = () => import("./scene/world-view.ts");
+
+/** Returns null when the 3D view cannot be downloaded or started. */
+async function open3D(options: Parameters<OpenWorld>[0]): Promise<WorldView | null> {
+  try {
+    return await (await load3D()).openWorld(options);
+  } catch (error) {
+    console.error("The 3D view did not start", error);
+    return null;
+  }
+}
+
+const testing = Boolean(import.meta.env.DEV || import.meta.env.VITE_TEST_HOOKS);
+const asked = new URLSearchParams(location.search);
 const isPhone = matchMedia("(pointer: coarse)").matches;
 
 async function enterWorld(identity: Identity): Promise<void> {
@@ -64,19 +81,23 @@ async function enterWorld(identity: Identity): Promise<void> {
   const hud = el("div", { className: "hud" });
   root.append(hud);
   const hideLoading = showMessage(tr("connecting"));
-  // The 3D code is large, so it is fetched only after the entry screen.
-  const { openWorld } = await import("./scene/world-view.ts");
-  const world = await openWorld({
+  const world = await open3D({
     net,
     me: { sessionId: net.sessionId, netId: 0, ...identity },
     manifest: placeholderWorld,
     root,
     hud,
-    quality: isPhone || new URLSearchParams(location.search).has("light") ? "phone" : "desktop",
+    quality: isPhone || asked.has("light") ? "phone" : "desktop",
+    drawCity: !(testing && asked.has("nocity")),
     onGraphicsLost: () =>
       showMessage(tr("graphicsLost"), { label: tr("reload"), run: () => location.reload() }),
   });
   hideLoading();
+  if (!world) {
+    net.leave();
+    showMessage(tr("connectFailed"), { label: tr("reload"), run: () => location.reload() });
+    return;
+  }
   hud.append(
     el("p", { className: "help", textContent: tr(isPhone ? "helpTouch" : "helpKeyboard") }),
   );
@@ -93,7 +114,7 @@ async function enterWorld(identity: Identity): Promise<void> {
   };
   const removals = features.map((feature) => feature.mount(context));
 
-  if (import.meta.env.DEV || import.meta.env.VITE_TEST_HOOKS) {
+  if (testing) {
     // For the end-to-end tests. Left out of the real production build.
     Object.assign(window, {
       __pazar: {
@@ -128,6 +149,9 @@ async function enterWorld(identity: Identity): Promise<void> {
 }
 
 const storage = browserStorage();
-const identity = await showEntry(root, loadIdentity(storage), supportsWebGL2());
+const supported = supportsWebGL2();
+// The 3D code is large, so it downloads while the person is still choosing a character.
+if (supported) load3D().catch(() => {});
+const identity = await showEntry(root, loadIdentity(storage), supported);
 saveIdentity(storage, identity);
 await enterWorld(identity);

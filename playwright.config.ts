@@ -6,7 +6,7 @@ const WEB_PORT = "5181";
 // A production build with test hooks, kept apart from the real one.
 const OUT = "node_modules/.e2e-dist";
 const graphics =
-  process.platform === "darwin"
+  process.platform === "darwin" && !process.env.SOFTWARE_GRAPHICS
     ? ["--use-angle=metal"]
     : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"];
 

@@ -1,5 +1,8 @@
 import { type Browser, expect, type Page } from "@playwright/test";
 
+// Drawing the city in software, as on CI, is too slow to walk around in.
+const HAS_GRAPHICS_CARD = process.platform === "darwin" && !process.env.SOFTWARE_GRAPHICS;
+
 interface Pose {
   x: number;
   y: number;
@@ -72,7 +75,7 @@ export class Person {
     const page = await context.newPage();
     await page.addInitScript(instrument);
     const person = new Person(page);
-    await page.goto("/?light");
+    await page.goto(HAS_GRAPHICS_CARD ? "/?light" : "/?light&nocity");
     await page.getByLabel("Nickname").fill(nickname);
     await page.getByRole("button", { name: "Enter" }).click();
     await page.waitForFunction(() => window.__pazar !== undefined, null, { timeout: 40_000 });

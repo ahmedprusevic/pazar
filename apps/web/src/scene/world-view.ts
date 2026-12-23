@@ -43,6 +43,8 @@ export async function openWorld(options: {
   root: HTMLElement;
   hud: HTMLElement;
   quality: Quality;
+  /** Off only in tests on machines without a graphics card. */
+  drawCity: boolean;
   onGraphicsLost: () => void;
 }): Promise<WorldView> {
   const { net, me, manifest, root, hud, quality } = options;
@@ -79,7 +81,7 @@ export async function openWorld(options: {
     if (!arrived) view.yaw = fix.yaw;
     arrived = true;
   });
-  await city.update(pose.x, pose.z);
+  if (options.drawCity) await city.update(pose.x, pose.z);
 
   const keyboard = new Keyboard(window);
   const pointer = new PointerControls(renderer.domElement, hud, (dx, dy) => view.look(dx, dy));
@@ -115,7 +117,7 @@ export async function openWorld(options: {
       sent = pose;
       sentAt = now;
     }
-    if (now - checkedAt > CHECK_SECTIONS_EVERY_MS) {
+    if (options.drawCity && now - checkedAt > CHECK_SECTIONS_EVERY_MS) {
       checkedAt = now;
       city.update(pose.x, pose.z).catch((error) => console.warn("A section did not load", error));
     }
