@@ -1,46 +1,43 @@
 # Novi Pazar
 
-A shared 3D piece of Novi Pazar, Serbia, that opens from a link. Pick a character, type a nickname, and walk around with whoever else is there. Talk to people near you by voice or text.
+A shared 3D piece of Novi Pazar, Serbia, in the browser. Pick a character, type a nickname, walk around, and talk to people near you by voice or text. Early stage: the city is still a simple stand-in.
 
-It is a social experiment at an early stage. The city is still a simple stand-in; the real square and street will be scanned next.
+## Local setup
 
-## Run it
+You need:
 
-Needs Node 24, pnpm 12 and Docker (for voice).
+- [Node](https://nodejs.org) 24 or newer
+- pnpm 12: `npm install -g pnpm@12`
+- [Docker](https://www.docker.com/products/docker-desktop/), running. Only voice needs it.
 
 ```sh
+git clone git@github.com:ahmedprusevic/pazar.git
+cd pazar
 pnpm install
 pnpm dev
 ```
 
-Open http://localhost:5180 in two windows and enter a different nickname in each. Without Docker everything works except voice.
+Open http://localhost:5180 in two windows and enter a different nickname in each.
 
-**Controls:** WASD or arrows to walk, Shift to run, drag to look, Enter to write, hold V to talk. On a phone, the left half of the screen walks and the right half looks.
+To stop, press Ctrl+C, then run `docker compose down` to stop the voice server.
 
-**On your phone:** run `LAN=1 pnpm dev` and open the "Network" address it prints. Voice will not work there, because browsers only allow a microphone on https.
+**Controls:** WASD or arrows to walk, Shift to run, drag to look, Enter to write, hold V to talk.
 
-## Check it
+**Settings:** none needed. To change any, copy `.env.example` to `.env`.
+
+**On your phone:** run `LAN=1 pnpm dev` and open the "Network" address it prints. Voice does not work this way, because browsers only allow a microphone on https.
+
+**If it does not start:** ports 5180 (web), 2567 (server) and 7880 to 7882 (voice) must be free.
+
+## Checks
 
 | Command | What it does |
 |---|---|
-| `pnpm check` | Lint, types and unit tests, all at once |
-| `pnpm e2e` | Two real browsers meet, walk, write and talk. Needs `docker compose up -d`, and once `pnpm exec playwright install chromium` |
-| `pnpm bots` | Puts 500 simulated walkers in one world for 30 seconds and judges the result |
+| `pnpm check` | Lint, types and unit tests. Run before every commit |
 | `pnpm format` | Fixes formatting |
+| `pnpm e2e` | Tests in real browsers. First run `docker compose up -d` and, once, `pnpm exec playwright install chromium` |
+| `pnpm bots` | 500 simulated walkers for 30 seconds |
 
-## What is where
+## More
 
-| Folder | Contents |
-|---|---|
-| `apps/web` | The browser app |
-| `apps/server` | The world server |
-| `packages/shared` | Rules and message formats used by both |
-| `packages/world` | The description of the city, and the stand-in |
-| `tools/capture` | Turning footage into the city (milestone 1) |
-| `docs` | [Design](docs/superpowers/specs/2026-12-23-novi-pazar-world-design.md), [decisions](docs/decisions), [how to film](docs/capture-guide.md) |
-
-## Next
-
-1. **Scan test:** film one corner and see how it looks and runs on real phones.
-2. **The real square and street,** with proper avatars and moderation.
-3. **Open the link,** first to a small group.
+[Design](docs/superpowers/specs/2026-12-23-novi-pazar-world-design.md) · [Decisions](docs/decisions) · [How to film the city](docs/capture-guide.md) · [Code layout and conventions](CLAUDE.md)
