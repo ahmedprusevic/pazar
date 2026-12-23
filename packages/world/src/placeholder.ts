@@ -41,9 +41,9 @@ function streetBuildings(): Box[] {
 function spawns(): Spawn[] {
   const ring = Array.from({ length: 11 }, (_, i): Spawn => {
     const angle = (i / 11) * Math.PI * 2;
-    return { position: [Math.sin(angle) * 6, 0, Math.cos(angle) * 6], yaw: 0 };
+    return { position: [Math.sin(angle) * 6, 0, Math.cos(angle) * 6], yaw: Math.PI };
   });
-  return [{ position: [0, 0, 0], yaw: 0 }, ...ring];
+  return [{ position: [0, 0, 0], yaw: Math.PI }, ...ring];
 }
 
 /** A simple stand-in square and street, used until the real scan exists. */

@@ -7,6 +7,7 @@
     "node": ">=24"
   },
   "scripts": {
+    "dev": "(docker compose up -d || echo 'Docker is not running, so voice will not work. Everything else will.') && pnpm -r --parallel run dev",
     "lint": "biome ci --colors=off .",
     "format": "biome check --write .",
     "bots": "pnpm --filter @pazar/server exec tsx scripts/bots.ts",
@@ -16,6 +17,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
+    "@playwright/test": "1.66.1",
     "@types/node": "^24.0.0",
     "typescript": "7.1.2",
     "vite": "8.4.5",
