@@ -86,6 +86,13 @@ export async function connect(url: string, identity: Identity): Promise<Net> {
   room.onStateChange(syncRoster);
   syncRoster();
 
+  // Closing the tab means leaving. Without this the server would hold the place for a minute.
+  const leaveOnClose = (event: PageTransitionEvent) => {
+    if (!event.persisted) void room.leave();
+  };
+  window.addEventListener("pagehide", leaveOnClose);
+  room.onLeave(() => window.removeEventListener("pagehide", leaveOnClose));
+
   return {
     sessionId: room.sessionId,
     peers,
