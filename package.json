@@ -7,7 +7,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "lint": "biome ci .",
+    "lint": "biome ci --colors=off .",
     "format": "biome check --write .",
     "bots": "pnpm --filter @pazar/server exec tsx scripts/bots.ts",
     "types": "pnpm -r --parallel run types",
