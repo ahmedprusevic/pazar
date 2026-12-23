@@ -1,0 +1,23 @@
+{
+  "name": "@pazar/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "types": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@colyseus/schema": "5.0.53",
+    "@colyseus/ws-transport": "0.18.5",
+    "@pazar/shared": "workspace:*",
+    "@pazar/world": "workspace:*",
+    "@colyseus/core": "0.18.30",
+    "tsx": "4.23.16"
+  },
+  "devDependencies": {
+    "@colyseus/sdk": "0.18.10",
+    "@types/node": "^24.0.0"
+  }
+}

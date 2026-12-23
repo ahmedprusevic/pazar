@@ -1,0 +1,94 @@
+import { encodePose } from "@pazar/shared";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { type Person, startTestServer, step, until } from "./test-support.ts";
+
+let world: Awaited<ReturnType<typeof startTestServer>>;
+beforeAll(async () => {
+  world = await startTestServer();
+});
+afterAll(() => world.stop());
+
+/** How `viewer` sees `other` in the roster. */
+const player = (viewer: Person, other: Person) =>
+  // biome-ignore lint/suspicious/noExplicitAny: the SDK's state is untyped without a shared schema class
+  (viewer.room.state as any)?.players?.get(other.room.sessionId);
+
+test("people who arrive at the same moment share one world and see each other's names", async () => {
+  const people = await Promise.all(["Amina", "Emir", "Šaćir"].map((name) => world.join(name)));
+  expect(new Set(people.map((r) => r.room.roomId)).size).toBe(1);
+  await until(() => player(people[0]!, people[2]!)?.nickname === "Šaćir", "the name");
+});
+
+test("an invalid identity is refused", async () => {
+  await expect(world.join("x")).rejects.toThrow(/identity/i);
+});
+
+test("others receive a person's movement", async () => {
+  const a = await world.join("Walker");
+  const b = await world.join("Watcher");
+  const spawn = await until(() => a.fix, "the spawn position");
+  a.room.sendBytes("m", encodePose(step(spawn, 1)));
+  const netId = await until(() => player(b, a)?.netId, "the roster");
+  const pose = await until(() => {
+    const p = b.poses.get(netId);
+    return p && Math.abs(p.x - spawn.x - 1) < 0.05 && p;
+  }, "the new position");
+  expect(pose.anim).toBe(1);
+});
+
+test("an impossible jump is answered with the real position", async () => {
+  const a = await world.join("Jumper");
+  const spawn = await until(() => a.fix, "the spawn position");
+  a.fix = null;
+  a.room.sendBytes("m", encodePose(step(spawn, 20)));
+  expect((await until(() => a.fix, "the correction")).x).toBeCloseTo(spawn.x, 1);
+});
+
+test("broken packets are ignored and the person can carry on", async () => {
+  const a = await world.join("Broken");
+  const spawn = await until(() => a.fix, "the spawn position");
+  a.room.sendBytes("m", new Uint8Array(3));
+  a.room.sendBytes("m", new Uint8Array([0, 0, 0, 0, 0, 0, 0, 200]));
+  a.room.sendBytes("m", encodePose(step(spawn, 1)));
+  a.fix = null;
+  a.room.sendBytes("m", encodePose(step(spawn, 30)));
+  expect((await until(() => a.fix, "the correction")).x).toBeCloseTo(spawn.x + 1, 1);
+});
+
+test("a dropped connection comes back as the same person in the same place", async () => {
+  const a = await world.join("Phone");
+  const b = await world.join("Friend");
+  const spawn = await until(() => a.fix, "the spawn position");
+  const netId = await until(() => player(b, a)?.netId, "the roster");
+  a.room.sendBytes("m", encodePose(step(spawn, 2)));
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  a.fix = null;
+  let back = false;
+  a.room.onReconnect(() => {
+    back = true;
+  });
+  a.room.leave(false);
+  await until(() => player(b, a)?.connected === false, "the away mark");
+  await until(() => back, "the reconnection");
+  expect((await until(() => a.fix, "the position")).x).toBeCloseTo(spawn.x + 2, 1);
+  await until(() => player(b, a)?.connected === true, "the return");
+  expect(player(b, a).netId).toBe(netId);
+});
+
+test("someone who leaves disappears", async () => {
+  const a = await world.join("Leaver");
+  const b = await world.join("Stayer");
+  await until(() => player(b, a), "the roster");
+  await a.room.leave();
+  await until(() => !player(b, a), "the removal");
+});
+
+test("a tampered client that sends the wrong kind of message only removes itself", async () => {
+  const bad = await world.join("Tampered");
+  const b = await world.join("Bystander");
+  await until(() => player(b, bad), "the roster");
+  bad.room.reconnection.enabled = false;
+  bad.room.send("m", { x: 1 });
+  await until(() => !player(b, bad), "the removal");
+  expect(player(b, b).connected).toBe(true);
+});

@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - Node 24, pnpm 12, TypeScript strict everywhere. ES modules only.
-- Exact pinned versions: `colyseus` 0.18.12, `@colyseus/sdk` 0.18.10, `@colyseus/schema` 5.0.53, `@colyseus/ws-transport` 0.18.5, `@colyseus/testing` 0.18.6, `three` and `@types/three` 0.188.0, `@sparkjsdev/spark` 2.4.0, `@dimforge/rapier3d-compat` 0.21.0, `livekit-client` 2.26.3, `livekit-server-sdk` 2.21.0, `vite` 8.4.5, `vitest` 5.1.2, `typescript` 7.1.2, `tsx` 4.23.16, `@playwright/test` 1.66.1, `@biomejs/biome` 2.6.12. Voice server image `livekit/livekit-server:v1.14.1`.
+- Exact pinned versions: `@colyseus/core` 0.18.30, `@colyseus/sdk` 0.18.10, `@colyseus/schema` 5.0.53, `@colyseus/ws-transport` 0.18.5, `@colyseus/testing` 0.18.6, `three` and `@types/three` 0.188.0, `@sparkjsdev/spark` 2.4.0, `@dimforge/rapier3d-compat` 0.21.0, `livekit-client` 2.26.3, `livekit-server-sdk` 2.21.0, `vite` 8.4.5, `vitest` 5.1.2, `typescript` 7.1.2, `tsx` 4.23.16, `@playwright/test` 1.66.1, `@biomejs/biome` 2.6.11. Voice server image `livekit/livekit-server:v1.14.1`.
 - Metres, Y up, origin at the main spawn point.
 - UI is plain TypeScript and DOM. No UI framework. User text is only ever set with `textContent`.
 - Every visible string comes from `apps/web/src/i18n/sr.ts` (Serbian/Bosnian, Latin) or `en.ts`.

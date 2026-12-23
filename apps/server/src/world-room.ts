@@ -1,0 +1,121 @@
+import { type Client, CloseCode, Room, ServerError } from "@colyseus/core";
+import {
+  decodePose,
+  encodePose,
+  encodePoses,
+  type Identity,
+  LIMITS,
+  type Pose,
+  parseIdentity,
+} from "@pazar/shared";
+import { placeholderWorld } from "@pazar/world";
+import { InterestGrid } from "./interest.ts";
+import { Mover } from "./mover.ts";
+import { Player, WorldState } from "./state.ts";
+import { TickStats } from "./tick-stats.ts";
+
+const MAX_NET_ID = 65535;
+const TICK_MS = 1000 / LIMITS.sendHz;
+
+export class WorldRoom extends Room<{ state: WorldState }> {
+  override maxClients = LIMITS.worldCapacity;
+  override patchRate = 100;
+  override maxMessagesPerSecond = 40;
+  override autoDispose = false;
+  override state = new WorldState();
+
+  #world = placeholderWorld;
+  #movers = new Map<string, Mover>();
+  #grid = new InterestGrid();
+  #usedIds = new Set<number>();
+  #nextId = 0;
+  #tick = 0;
+  #stats = process.env.TICK_STATS === "1" ? new TickStats() : null;
+
+  override onCreate(): void {
+    this.onMessageBytes("m", (client: Client, bytes: unknown) => this.#onMove(client, bytes));
+    this.setTimestep(() => this.#sendPositions(), TICK_MS);
+  }
+
+  override onAuth(_client: Client, options: unknown): Identity {
+    const identity = parseIdentity(options);
+    if (!identity) throw new ServerError(400, "Invalid identity");
+    return identity;
+  }
+
+  override onJoin(client: Client, _options: unknown, identity: Identity): void {
+    const spawns = this.#world.spawns;
+    const spawn = spawns[Math.floor(Math.random() * spawns.length)]!;
+    const [x, y, z] = spawn.position;
+    const pose: Pose = { x, y, z, yaw: spawn.yaw, anim: 0 };
+
+    const player = new Player();
+    player.netId = this.#takeId();
+    player.nickname = identity.nickname;
+    player.avatar = identity.avatar;
+    player.colour = identity.colour;
+    player.connected = true;
+
+    this.#movers.set(client.sessionId, new Mover(pose, this.#world.bounds, Date.now()));
+    this.#grid.set(player.netId, pose);
+    this.state.players.set(client.sessionId, player);
+    client.sendBytes("fix", encodePose(pose));
+  }
+
+  override onDrop(client: Client, code?: number): void {
+    // Removed for breaking the rules, not a lost connection: do not hold their place.
+    if (code === CloseCode.WITH_ERROR) return;
+    const player = this.state.players.get(client.sessionId);
+    if (player) player.connected = false;
+    // onLeave runs if they do not return in time, so a rejection needs no handling here.
+    this.allowReconnection(client, LIMITS.reconnectSeconds).catch(() => {});
+  }
+
+  override onReconnect(client: Client): void {
+    const player = this.state.players.get(client.sessionId);
+    const mover = this.#movers.get(client.sessionId);
+    if (!player || !mover) return;
+    player.connected = true;
+    client.sendBytes("fix", encodePose(mover.pose));
+  }
+
+  override onLeave(client: Client): void {
+    const player = this.state.players.get(client.sessionId);
+    if (!player) return;
+    this.#grid.remove(player.netId);
+    this.#usedIds.delete(player.netId);
+    this.#movers.delete(client.sessionId);
+    this.state.players.delete(client.sessionId);
+  }
+
+  #onMove(client: Client, bytes: unknown): void {
+    const player = this.state.players.get(client.sessionId);
+    const mover = this.#movers.get(client.sessionId);
+    if (!player || !mover || !(bytes instanceof Uint8Array)) return;
+    const next = decodePose(bytes);
+    if (!next) return;
+    if (mover.tryMove(next, Date.now())) this.#grid.set(player.netId, next);
+    else client.sendBytes("fix", encodePose(mover.pose));
+  }
+
+  #sendPositions(): void {
+    const started = performance.now();
+    for (const client of this.clients) {
+      const player = this.state.players.get(client.sessionId);
+      if (!player) continue;
+      const packet = this.#grid.packetFor(player.netId, this.#tick);
+      if (packet.length > 0) client.sendBytes("p", encodePoses(packet));
+    }
+    this.#tick++;
+    this.#stats?.add(performance.now() - started, this.clients.length);
+  }
+
+  /** Counts upwards and wraps, so an id is not reused until long after its owner left. */
+  #takeId(): number {
+    do {
+      this.#nextId = (this.#nextId % MAX_NET_ID) + 1;
+    } while (this.#usedIds.has(this.#nextId));
+    this.#usedIds.add(this.#nextId);
+    return this.#nextId;
+  }
+}
