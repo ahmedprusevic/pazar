@@ -1,4 +1,4 @@
-import { encodePose } from "@pazar/shared";
+import { type ChatMessage, encodePose } from "@pazar/shared";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { type Person, startTestServer, step, until } from "./test-support.ts";
 
@@ -91,4 +91,22 @@ test("a tampered client that sends the wrong kind of message only removes itself
   bad.room.send("m", { x: 1 });
   await until(() => !player(b, bad), "the removal");
   expect(player(b, b).connected).toBe(true);
+});
+
+test("chat works through the real server", async () => {
+  const a = await world.join("Amina");
+  const b = await world.join("Emir");
+  const heard: ChatMessage[] = [];
+  b.room.onMessage("chat:message", (message: ChatMessage) => heard.push(message));
+  a.room.send("chat:send", { channel: "near", text: "selam" });
+  const message = await until(() => heard[0], "the message");
+  expect(message).toMatchObject({ from: a.room.sessionId, nickname: "Amina", text: "selam" });
+});
+
+test("voice is reported as unavailable when it is not set up", async () => {
+  const a = await world.join("Amina");
+  const replies: unknown[] = [];
+  a.room.onMessage("voice:access", (reply) => replies.push(reply));
+  a.room.send("voice:request");
+  expect(await until(() => replies[0], "the reply")).toEqual({ unavailable: true });
 });

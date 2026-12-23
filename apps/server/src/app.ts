@@ -1,19 +1,28 @@
 import type { AddressInfo } from "node:net";
 import { defineRoom, defineServer, matchMaker, type Server } from "@colyseus/core";
 import { WebSocketTransport } from "@colyseus/ws-transport";
-import { WorldRoom } from "./world-room.ts";
+import { chatFeature } from "./features/chat.ts";
+import { type VoiceSettings, voiceFeature } from "./features/voice.ts";
+import { worldRoomWith } from "./world-room.ts";
 
-export function createApp(): Server {
+export interface AppSettings {
+  voice: VoiceSettings | null;
+}
+
+export function createApp({ voice }: AppSettings): Server {
   return defineServer({
     transport: new WebSocketTransport({ maxPayload: 4096 }),
-    rooms: { world: defineRoom(WorldRoom) },
+    rooms: { world: defineRoom(worldRoomWith([chatFeature, voiceFeature(voice)])) },
     greet: false,
   });
 }
 
 /** Port 0 picks a free port. */
-export async function startServer(port: number): Promise<{ server: Server; port: number }> {
-  const server = createApp();
+export async function startServer(
+  port: number,
+  settings: AppSettings,
+): Promise<{ server: Server; port: number }> {
+  const server = createApp(settings);
   await server.listen(port);
   // One world exists from the start, so people arriving together do not open one each.
   await matchMaker.createRoom("world", {});

@@ -10,6 +10,7 @@ import {
   parseIdentity,
 } from "@pazar/shared";
 import { placeholderWorld } from "@pazar/world";
+import type { ServerFeature, ServerFeatureContext } from "./feature.ts";
 import { InterestGrid } from "./interest.ts";
 import { Mover } from "./mover.ts";
 import { Player, WorldState } from "./state.ts";
@@ -23,23 +24,28 @@ const MAX_NET_ID = 65535;
 const BURSTS = 5;
 const BURST_MS = 1000 / LIMITS.sendHz / BURSTS;
 
-export class WorldRoom extends Room<{ state: WorldState }> {
+export abstract class WorldRoom extends Room<{ state: WorldState }> {
   override maxClients = LIMITS.worldCapacity;
   override patchRate = 100;
   override maxMessagesPerSecond = 40;
   override autoDispose = false;
   override state = new WorldState();
 
+  protected abstract readonly features: readonly ServerFeature[];
+
   #world = placeholderWorld;
   #movers = new Map<string, Mover>();
   #grid = new InterestGrid();
-  #usedIds = new Set<number>();
+  #sessionByNetId = new Map<number, string>();
+  #leaveHandlers: ((sessionId: string) => void)[] = [];
   #nextId = 0;
   #burst = 0;
   #stats = process.env.TICK_STATS === "1" ? new TickStats(BURSTS) : null;
 
   override onCreate(): void {
     this.onMessageBytes("m", (client: Client, bytes: unknown) => this.#onMove(client, bytes));
+    const context = this.#featureContext();
+    for (const feature of this.features) feature.register(context);
     this.setTimestep(() => this.#sendPositions(), BURST_MS);
   }
 
@@ -56,7 +62,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     const pose: Pose = { x, y, z, yaw: spawn.yaw, anim: 0 };
 
     const player = new Player();
-    player.netId = this.#takeId();
+    player.netId = this.#takeId(client.sessionId);
     player.nickname = identity.nickname;
     player.avatar = identity.avatar;
     player.colour = identity.colour;
@@ -89,9 +95,32 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     const player = this.state.players.get(client.sessionId);
     if (!player) return;
     this.#grid.remove(player.netId);
-    this.#usedIds.delete(player.netId);
+    this.#sessionByNetId.delete(player.netId);
     this.#movers.delete(client.sessionId);
     this.state.players.delete(client.sessionId);
+    for (const handler of this.#leaveHandlers) handler(client.sessionId);
+  }
+
+  #featureContext(): ServerFeatureContext {
+    return {
+      roomId: this.roomId,
+      onMessage: (type, handler) => {
+        this.onMessage(type, (client: Client, payload: unknown) =>
+          handler(client.sessionId, payload),
+        );
+      },
+      send: (sessionId, type, payload) => this.clients.getById(sessionId)?.send(type, payload),
+      broadcast: (type, payload) => this.broadcast(type, payload),
+      nearby: (sessionId, radius) => {
+        const player = this.state.players.get(sessionId);
+        if (!player) return [];
+        return this.#grid
+          .near(player.netId, radius, LIMITS.worldCapacity)
+          .map((netId) => this.#sessionByNetId.get(netId)!);
+      },
+      nickname: (sessionId) => this.state.players.get(sessionId)?.nickname,
+      onLeave: (handler) => this.#leaveHandlers.push(handler),
+    };
   }
 
   #onMove(client: Client, bytes: unknown): void {
@@ -119,11 +148,17 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   }
 
   /** Counts upwards and wraps, so an id is not reused until long after its owner left. */
-  #takeId(): number {
+  #takeId(sessionId: string): number {
     do {
       this.#nextId = (this.#nextId % MAX_NET_ID) + 1;
-    } while (this.#usedIds.has(this.#nextId));
-    this.#usedIds.add(this.#nextId);
+    } while (this.#sessionByNetId.has(this.#nextId));
+    this.#sessionByNetId.set(this.#nextId, sessionId);
     return this.#nextId;
   }
+}
+
+export function worldRoomWith(features: readonly ServerFeature[]) {
+  return class extends WorldRoom {
+    protected override readonly features = features;
+  };
 }

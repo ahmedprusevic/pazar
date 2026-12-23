@@ -12,7 +12,7 @@ export interface Person {
 }
 
 export async function startTestServer() {
-  const { server, port } = await startServer(0);
+  const { server, port } = await startServer(0, { voice: null });
   const people: Person[] = [];
   return {
     async join(nickname: string, extra: object = {}): Promise<Person> {
