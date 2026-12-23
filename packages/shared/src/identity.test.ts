@@ -26,3 +26,21 @@ test("rejects something that is not an object", () => {
   expect(parseIdentity(null)).toBeNull();
   expect(parseIdentity("x")).toBeNull();
 });
+
+test.each([
+  ["Hangul filler", "\u3164\u3164"],
+  ["Braille blank", "\u2800\u2800"],
+  ["soft hyphen", "\u00AD\u00AD"],
+  ["Arabic letter mark", "\u061C\u061C"],
+  ["joiners alone", "\u200D\u200D"],
+  ["variation selectors alone", "\uFE0F\uFE0F"],
+  ["a letter and a hidden joiner", "ab\u200D"],
+  ["combining marks alone", "\u0301 \u0301"],
+])("rejects a name with something hidden or nothing to see: %s", (_name, nickname) =>
+  expect(parseIdentity({ ...id, nickname })).toBeNull(),
+);
+
+test.each([["👍🏽 ok"], ["❤️❤️"], ["🇷🇸🇧🇦"], ["👩🏽‍🚀 Lejla"], ["Ć̣ira"]])(
+  "accepts emoji and accents: %s",
+  (nickname) => expect(parseIdentity({ ...id, nickname })?.nickname).toBe(nickname),
+);

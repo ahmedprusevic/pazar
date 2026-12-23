@@ -73,3 +73,68 @@ test("voices fade with distance and come from the right side", async ({ browser 
   console.log("loudness near", near, "turned", turned, "18 m", far);
   expect([...speaker.errors, ...listener.errors]).toEqual([]);
 });
+
+test("running through a few seconds without signal does not remove or move you", async ({
+  browser,
+}) => {
+  const a = await Person.enter(browser, "Tarik", { holdable: true });
+  await a.walkTo(0, 24);
+  await a.face(0, -100);
+  await a.page.keyboard.down("Shift");
+  await a.page.keyboard.down("w");
+  await a.page.waitForTimeout(500);
+  a.loseSignal();
+  await a.page.waitForTimeout(4500);
+  await expect(a.page.getByText("Reconnecting")).toBeVisible();
+  const during = await a.position();
+  await a.page.keyboard.up("w");
+  await a.page.keyboard.up("Shift");
+  a.regainSignal();
+  await expect(a.page.getByText("Reconnecting")).toBeHidden();
+  await a.page.waitForTimeout(1500);
+  await expect(a.page.getByText("The connection was lost")).toBeHidden();
+  const after = await a.position();
+  expect(Math.hypot(after.x - during.x, after.z - during.z)).toBeLessThan(1);
+});
+
+test("after losing the connection the microphone is off, and going back in works", async ({
+  browser,
+}) => {
+  const [a, b] = await Promise.all([
+    Person.enter(browser, "Merima"),
+    Person.enter(browser, "Adnan"),
+  ]);
+  await a.page.getByRole("button", { name: "Turn microphone on" }).click();
+  await expect(a.page.getByText("People nearby can hear you")).toBeVisible();
+  await a.page.evaluate(() => window.__pazar.send("not-a-real-message")); // The server hangs up.
+  await expect(a.page.getByText("The connection was lost")).toBeVisible();
+  await expect(a.page.locator(".voice")).toHaveCount(0);
+  await expect.poll(() => b.sees("Merima")).toBeNull();
+  await a.page.getByRole("button", { name: "Go back in" }).click();
+  await expect.poll(() => b.sees("Merima")).not.toBeNull();
+  await expect(a.page.getByText("You can hear people nearby")).toBeVisible();
+  expect(a.errors).toEqual([]);
+});
+
+for (const viewport of [
+  { width: 390, height: 780 },
+  { width: 780, height: 390 },
+]) {
+  test(`on a ${viewport.width} px wide phone the controls do not cover each other`, async ({
+    browser,
+  }) => {
+    const a = await Person.enter(browser, "Mobilni", { viewport, isMobile: true, hasTouch: true });
+    await expect(a.page.getByText("You can hear people nearby")).toBeVisible();
+    await a.page.locator(".chat > summary").tap();
+    const chat = (await a.page.locator(".chat").boundingBox())!;
+    const voice = (await a.page.locator(".voice").boundingBox())!;
+    const overlap =
+      Math.min(chat.x + chat.width, voice.x + voice.width) > Math.max(chat.x, voice.x) &&
+      Math.min(chat.y + chat.height, voice.y + voice.height) > Math.max(chat.y, voice.y);
+    expect(overlap).toBe(false);
+    for (const box of [chat, voice]) {
+      expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+      expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+    }
+  });
+}

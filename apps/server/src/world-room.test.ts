@@ -1,6 +1,7 @@
+import { matchMaker } from "@colyseus/core";
 import { type ChatMessage, encodePose } from "@pazar/shared";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { type Person, startTestServer, step, until } from "./test-support.ts";
+import { DEVICE, type Person, startTestServer, step, until } from "./test-support.ts";
 
 let world: Awaited<ReturnType<typeof startTestServer>>;
 beforeAll(async () => {
@@ -62,7 +63,6 @@ test("a dropped connection comes back as the same person in the same place", asy
   const netId = await until(() => player(b, a)?.netId, "the roster");
   a.room.sendBytes("m", encodePose(step(spawn, 2)));
   await new Promise((resolve) => setTimeout(resolve, 150));
-  a.fix = null;
   let back = false;
   a.room.onReconnect(() => {
     back = true;
@@ -70,7 +70,11 @@ test("a dropped connection comes back as the same person in the same place", asy
   a.room.leave(false);
   await until(() => player(b, a)?.connected === false, "the away mark");
   await until(() => back, "the reconnection");
-  expect((await until(() => a.fix, "the position")).x).toBeCloseTo(spawn.x + 2, 1);
+  // They carry on from where they were, without being moved.
+  a.fix = null;
+  a.room.sendBytes("m", encodePose(step(spawn, 3)));
+  await until(() => Math.abs((b.poses.get(netId)?.x ?? 1e9) - spawn.x - 3) < 0.05, "the next step");
+  expect(a.fix).toBeNull();
   await until(() => player(b, a)?.connected === true, "the return");
   expect(player(b, a).netId).toBe(netId);
 });
@@ -109,4 +113,14 @@ test("voice is reported as unavailable when it is not set up", async () => {
   a.room.onMessage("voice:access", (reply) => replies.push(reply));
   a.room.send("voice:request");
   expect(await until(() => replies[0], "the reply")).toEqual({ unavailable: true });
+});
+
+test("clients cannot open worlds of their own", async () => {
+  const response = await fetch(`http://localhost:${world.port}/matchmake/create/world`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ deviceId: DEVICE, nickname: "Creator", avatar: "a", colour: 0 }),
+  });
+  expect(response.ok).toBe(false);
+  expect(await matchMaker.query({ name: "world" })).toHaveLength(1);
 });

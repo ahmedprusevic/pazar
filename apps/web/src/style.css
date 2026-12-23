@@ -323,8 +323,10 @@ button {
     width: auto;
   }
   .help {
-    top: auto;
-    bottom: max(1rem, env(safe-area-inset-bottom));
+    top: calc(max(0.75rem, env(safe-area-inset-top)) + 3.5rem);
+  }
+  .log {
+    max-height: min(11rem, 28vh);
   }
 }
 
@@ -349,11 +351,8 @@ button {
   background: #7dd694;
 }
 @media (pointer: coarse) {
-  .voice {
-    top: max(0.75rem, env(safe-area-inset-top));
-    bottom: auto;
-  }
-  .voice span {
-    order: 1;
+  /* Leaves the small screen to the text while writing. */
+  .hud:has(.compose input:focus) .voice {
+    visibility: hidden;
   }
 }

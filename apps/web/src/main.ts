@@ -120,6 +120,7 @@ async function enterWorld(identity: Identity): Promise<void> {
       __pazar: {
         self: world.self,
         cameraYaw: world.cameraYaw,
+        send: net.send,
         peers: () =>
           net.peers.list().map(({ nickname, netId }) => ({
             nickname,
@@ -135,10 +136,11 @@ async function enterWorld(identity: Identity): Promise<void> {
     hide = () => {};
     if (status === "reconnecting") hide = showMessage(tr("reconnecting"));
     if (status === "lost") {
+      // At once, not on return: nobody should stay audible after being told they are gone.
+      for (const remove of removals) remove();
       hide = showMessage(tr("lost"), {
         label: tr("rejoin"),
         run: () => {
-          for (const remove of removals) remove();
           world.close();
           root.replaceChildren();
           void enterWorld(identity);

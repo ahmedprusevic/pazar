@@ -16,6 +16,7 @@ export function fakeContext() {
     net: {
       sessionId: "me",
       peers,
+      isConnected: () => true,
       sendPose: () => {},
       send: (type, payload) => void sent.push({ type, payload }),
       on: (type, handler) => {

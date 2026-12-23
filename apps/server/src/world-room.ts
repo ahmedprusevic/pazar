@@ -28,7 +28,6 @@ export abstract class WorldRoom extends Room<{ state: WorldState }> {
   override maxClients = LIMITS.worldCapacity;
   override patchRate = 100;
   override maxMessagesPerSecond = 40;
-  override autoDispose = false;
   override state = new WorldState();
 
   protected abstract readonly features: readonly ServerFeature[];
@@ -85,10 +84,9 @@ export abstract class WorldRoom extends Room<{ state: WorldState }> {
 
   override onReconnect(client: Client): void {
     const player = this.state.players.get(client.sessionId);
-    const mover = this.#movers.get(client.sessionId);
-    if (!player || !mover) return;
+    if (!player) return;
+    // They know where they are. If they claim to be somewhere impossible, #onMove corrects them.
     player.connected = true;
-    client.sendBytes("fix", encodePose(mover.pose));
   }
 
   override onLeave(client: Client): void {
@@ -141,7 +139,8 @@ export abstract class WorldRoom extends Room<{ state: WorldState }> {
       const player = this.state.players.get(client.sessionId);
       if (!player || player.netId % BURSTS !== turn) continue;
       const packet = this.#grid.packetFor(player.netId, tick);
-      if (packet.length > 0) client.sendBytes("p", encodePoses(packet));
+      // Sent even when empty: browsers take silence as a broken connection.
+      client.sendBytes("p", encodePoses(packet));
     }
     this.#burst++;
     this.#stats?.add(performance.now() - started, this.clients.length);

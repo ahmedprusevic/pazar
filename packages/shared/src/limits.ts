@@ -4,7 +4,8 @@ export const LIMITS = {
   walkSpeed: 3,
   runSpeed: 6,
   maxSpeed: 8,
-  maxBurstMetres: 4,
+  /** Covers running on for the 1.5 s before the browser notices that the connection is silent. */
+  maxBurstMetres: 12,
   nearRadius: 40,
   nearMax: 50,
   farSlices: 10,

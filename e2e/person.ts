@@ -1,4 +1,4 @@
-import { type Browser, expect, type Page } from "@playwright/test";
+import { type Browser, type BrowserContextOptions, expect, type Page } from "@playwright/test";
 
 // Drawing the city in software, as on CI, is too slow to walk around in.
 const HAS_GRAPHICS_CARD = process.platform === "darwin" && !process.env.SOFTWARE_GRAPHICS;
@@ -11,6 +11,7 @@ interface Pose {
 interface Debug {
   self(): Pose;
   cameraYaw(): number;
+  send(type: string): void;
   peers(): { nickname: string; pose: Pose | null }[];
 }
 declare global {
@@ -64,17 +65,23 @@ function instrument() {
 export class Person {
   readonly page: Page;
   readonly errors: string[] = [];
+  #held: (() => void)[] | null = null;
 
   private constructor(page: Page) {
     this.page = page;
     page.on("pageerror", (error) => this.errors.push(error.message));
   }
 
-  static async enter(browser: Browser, nickname: string): Promise<Person> {
-    const context = await browser.newContext();
+  static async enter(
+    browser: Browser,
+    nickname: string,
+    { holdable = false, ...options }: BrowserContextOptions & { holdable?: boolean } = {},
+  ): Promise<Person> {
+    const context = await browser.newContext(options);
     const page = await context.newPage();
     await page.addInitScript(instrument);
     const person = new Person(page);
+    if (holdable) await person.#makeHoldable();
     await page.goto(HAS_GRAPHICS_CARD ? "/?light" : "/?light&nocity");
     await page.getByLabel("Nickname").fill(nickname);
     await page.getByRole("button", { name: "Enter" }).click();
@@ -141,6 +148,30 @@ export class Person {
         }),
       ms,
     );
+  }
+
+  /** Lets a test hold back all traffic, as a phone without signal does, and deliver it later. */
+  async #makeHoldable(): Promise<void> {
+    await this.page.routeWebSocket(/:2577/, (socket) => {
+      const server = socket.connectToServer();
+      socket.onMessage((message) => this.#deliver(() => server.send(message)));
+      server.onMessage((message) => this.#deliver(() => socket.send(message)));
+    });
+  }
+
+  #deliver(message: () => void): void {
+    if (this.#held) this.#held.push(message);
+    else message();
+  }
+
+  loseSignal(): void {
+    this.#held = [];
+  }
+
+  regainSignal(): void {
+    const waiting = this.#held ?? [];
+    this.#held = null;
+    for (const message of waiting) message();
   }
 
   dropConnection(): Promise<void> {

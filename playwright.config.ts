@@ -14,7 +14,7 @@ export default defineConfig({
   testDir: "e2e",
   timeout: 90_000,
   fullyParallel: true,
-  workers: 2,
+  workers: 3,
   forbidOnly: !!process.env.CI,
   expect: { timeout: 15_000 },
   use: {

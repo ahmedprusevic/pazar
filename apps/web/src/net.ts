@@ -7,13 +7,16 @@ import {
   type Identity,
   type Pose,
 } from "@pazar/shared";
+import { LinkStatus, type NetStatus } from "./link-status.ts";
 import { Peers } from "./peers.ts";
 
-export type NetStatus = "connected" | "reconnecting" | "lost";
+const CHECK_LINK_EVERY_MS = 250;
 
 export interface Net {
   sessionId: string;
   peers: Peers;
+  /** False while the connection is broken or silent. Moving then would only be undone. */
+  isConnected(): boolean;
   sendPose(pose: Pose): void;
   send(type: string, payload?: unknown): void;
   // biome-ignore lint/suspicious/noExplicitAny: each feature knows the shape of its own messages
@@ -52,16 +55,30 @@ export async function connect(url: string, identity: Identity): Promise<Net> {
   let lastFix: Pose | null = null;
   let status: NetStatus = "connected";
 
-  const setStatus = (next: NetStatus) => {
+  const link = new LinkStatus(performance.now());
+  const update = () => {
+    const next = link.at(performance.now());
+    if (next === status) return;
     status = next;
     statuses.emit(next);
   };
+  const checking = setInterval(update, CHECK_LINK_EVERY_MS);
 
   // Keep trying for longer than the 60 s the server holds a place.
   Object.assign(room.reconnection, { minUptime: 0, maxRetries: 25, maxDelay: 4000 });
-  room.onDrop(() => setStatus("reconnecting"));
-  room.onReconnect(() => setStatus("connected"));
-  room.onLeave(() => setStatus("lost"));
+  room.onDrop(() => {
+    link.drop();
+    update();
+  });
+  room.onReconnect(() => {
+    link.restore(performance.now());
+    update();
+  });
+  room.onLeave(() => {
+    clearInterval(checking);
+    link.lose();
+    update();
+  });
   room.onError((code, message) => console.warn("World connection error", code, message));
 
   room.onMessage("fix", (bytes: Uint8Array) => {
@@ -69,6 +86,8 @@ export async function connect(url: string, identity: Identity): Promise<Net> {
     if (lastFix) fixes.emit(lastFix);
   });
   room.onMessage("p", (bytes: Uint8Array) => {
+    link.heard(performance.now());
+    update();
     const poses = decodePoses(bytes);
     if (poses) peers.push(poses, performance.now());
   });
@@ -96,12 +115,13 @@ export async function connect(url: string, identity: Identity): Promise<Net> {
   return {
     sessionId: room.sessionId,
     peers,
+    isConnected: () => status === "connected",
     // Nothing is queued while offline: old positions would be refused on return.
     sendPose: (pose) => {
-      if (status === "connected") room.sendBytes("m", encodePose(pose));
+      if (link.open) room.sendBytes("m", encodePose(pose));
     },
     send: (type, payload) => {
-      if (status === "connected") room.send(type, payload);
+      if (link.open) room.send(type, payload);
     },
     on: (type, handler) => room.onMessage(type, handler),
     onFix: (handler) => {

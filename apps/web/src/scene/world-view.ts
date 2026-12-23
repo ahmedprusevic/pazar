@@ -9,7 +9,7 @@ import {
   Scene,
   WebGLRenderer,
 } from "three";
-import type { MoveIntent } from "../input/intent.ts";
+import { type MoveIntent, STILL } from "../input/intent.ts";
 import { Keyboard } from "../input/keyboard.ts";
 import { PointerControls } from "../input/touch.ts";
 import type { Net } from "../net.ts";
@@ -100,17 +100,22 @@ export async function openWorld(options: {
   resizing.observe(root);
   resize();
 
+  // After a break the server needs to hear where we are, even if we stand still.
+  let sent: Pose | null = null;
+  const stopStatus = net.onStatus(() => {
+    sent = null;
+  });
+
   const frameHandlers = new Set<(dt: number) => void>();
   let previous = performance.now();
   let sentAt = 0;
   let checkedAt = previous;
-  let sent: Pose | null = null;
 
   renderer.setAnimationLoop(() => {
     const now = performance.now();
     const dt = (now - previous) / 1000;
     previous = now;
-    pose = walker.step(intent(), view.yaw, dt);
+    pose = walker.step(net.isConnected() ? intent() : STILL, view.yaw, dt);
 
     if (now - sentAt >= SEND_EVERY_MS && (!sent || differs(sent, pose))) {
       net.sendPose(pose);
@@ -147,6 +152,7 @@ export async function openWorld(options: {
       renderer.setAnimationLoop(null);
       stop.abort();
       stopFixes();
+      stopStatus();
       resizing.disconnect();
       keyboard.dispose();
       pointer.dispose();

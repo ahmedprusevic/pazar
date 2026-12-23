@@ -17,15 +17,20 @@ export function createApp({ voice }: AppSettings): Server {
   });
 }
 
-/** Port 0 picks a free port. */
+/** Port 0 picks a free port. Without a host the server can be reached from other machines. */
 export async function startServer(
   port: number,
   settings: AppSettings,
+  host?: string,
 ): Promise<{ server: Server; port: number }> {
   const server = createApp(settings);
-  await server.listen(port);
+  // Clients may only join. Otherwise anyone could fill the server with worlds of their own.
+  matchMaker.controller.exposedMethods = ["joinOrCreate", "reconnect"];
+  await server.listen(port, host);
   // One world exists from the start, so people arriving together do not open one each.
-  await matchMaker.createRoom("world", {});
+  const { roomId } = await matchMaker.createRoom("world", {});
+  // It stays open when empty. Extra worlds, opened when it is full, close by themselves.
+  matchMaker.getLocalRoomById(roomId).autoDispose = false;
   const address = server.transport.server?.address() as AddressInfo;
   return { server, port: address.port };
 }

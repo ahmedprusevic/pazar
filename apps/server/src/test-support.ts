@@ -11,10 +11,12 @@ export interface Person {
   poses: Map<number, NetPose>;
 }
 
-export async function startTestServer() {
-  const { server, port } = await startServer(0, { voice: null });
+export async function startTestServer(host?: string) {
+  const { server, port } = await startServer(0, { voice: null }, host);
   const people: Person[] = [];
   return {
+    port,
+    server,
     async join(nickname: string, extra: object = {}): Promise<Person> {
       const room = await new Client(`ws://localhost:${port}`).joinOrCreate("world", {
         deviceId: DEVICE,
