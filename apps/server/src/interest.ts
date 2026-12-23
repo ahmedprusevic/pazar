@@ -6,39 +6,41 @@ const REFRESH_TICKS = 5;
 
 interface Entry {
   pose: NetPose;
-  cell: string;
+  cell: number;
   near: Set<number>;
   nearKnown: boolean;
 }
 
-function cellKey(cx: number, cz: number): string {
-  return `${cx},${cz}`;
-}
+const cellOf = (metres: number) => Math.floor(metres / CELL_METRES);
+/** Positions fit in int16 at 2 cm, so cell numbers stay far below 1024 either way. */
+const cellKey = (cx: number, cz: number) => (cx + 1024) * 4096 + (cz + 1024);
+
+// Squared distance and id packed into one number, so that a plain numeric sort orders people by
+// distance. This runs 1000 times a second in a full world.
+const ID_RANGE = 65536;
+const DISTANCE_STEPS = 10_000;
 
 /** Decides who hears about whom: near people every tick, everyone else in rotation. */
 export class InterestGrid {
   #entries = new Map<number, Entry>();
-  #cells = new Map<string, Set<number>>();
+  #cells = new Map<number, Set<Entry>>();
+  #ranking = new Float64Array(1024);
   #slices = Array.from({ length: LIMITS.farSlices }, () => new Set<number>());
 
   set(netId: number, pose: Pose): void {
-    const cell = cellKey(Math.floor(pose.x / CELL_METRES), Math.floor(pose.z / CELL_METRES));
+    const cell = cellKey(cellOf(pose.x), cellOf(pose.z));
     const entry = this.#entries.get(netId);
     if (!entry) {
-      this.#entries.set(netId, {
-        pose: { netId, ...pose },
-        cell,
-        near: new Set(),
-        nearKnown: false,
-      });
+      const added = { pose: { netId, ...pose }, cell, near: new Set<number>(), nearKnown: false };
+      this.#entries.set(netId, added);
       this.#slices[netId % LIMITS.farSlices]!.add(netId);
-      this.#enter(cell, netId);
+      this.#enter(cell, added);
       return;
     }
     entry.pose = { netId, ...pose };
     if (entry.cell !== cell) {
-      this.#exit(entry.cell, netId);
-      this.#enter(cell, netId);
+      this.#exit(entry.cell, entry);
+      this.#enter(cell, entry);
       entry.cell = cell;
     }
   }
@@ -46,7 +48,7 @@ export class InterestGrid {
   remove(netId: number): void {
     const entry = this.#entries.get(netId);
     if (!entry) return;
-    this.#exit(entry.cell, netId);
+    this.#exit(entry.cell, entry);
     this.#slices[netId % LIMITS.farSlices]!.delete(netId);
     this.#entries.delete(netId);
   }
@@ -55,28 +57,31 @@ export class InterestGrid {
   near(netId: number, radius: number, max: number): number[] {
     const centre = this.#entries.get(netId)?.pose;
     if (!centre) return [];
-    const found: { id: number; d2: number }[] = [];
-    const reach = (v: number) => Math.floor(v / CELL_METRES);
-    for (let cx = reach(centre.x - radius); cx <= reach(centre.x + radius); cx++) {
-      for (let cz = reach(centre.z - radius); cz <= reach(centre.z + radius); cz++) {
-        for (const id of this.#cells.get(cellKey(cx, cz)) ?? []) {
-          if (id === netId) continue;
-          const { x, z } = this.#entries.get(id)!.pose;
-          const d2 = (x - centre.x) ** 2 + (z - centre.z) ** 2;
-          if (d2 <= radius * radius) found.push({ id, d2 });
+    const { x, z } = centre;
+    const maxD2 = radius * radius;
+    const lastX = cellOf(x + radius);
+    const lastZ = cellOf(z + radius);
+    let found = 0;
+    for (let cx = cellOf(x - radius); cx <= lastX; cx++) {
+      for (let cz = cellOf(z - radius); cz <= lastZ; cz++) {
+        const members = this.#cells.get(cellKey(cx, cz));
+        if (!members) continue;
+        for (const { pose } of members) {
+          const d2 = (pose.x - x) ** 2 + (pose.z - z) ** 2;
+          if (d2 > maxD2 || pose.netId === netId) continue;
+          if (found === this.#ranking.length) this.#growRanking();
+          this.#ranking[found++] = Math.floor(d2 * DISTANCE_STEPS) * ID_RANGE + pose.netId;
         }
       }
     }
-    return found
-      .sort((a, b) => a.d2 - b.d2)
-      .slice(0, max)
-      .map((f) => f.id);
+    const ranked = this.#ranking.subarray(0, found).sort();
+    return Array.from(ranked.subarray(0, max), (packed) => packed % ID_RANGE);
   }
 
   packetFor(netId: number, tick: number): NetPose[] {
     const entry = this.#entries.get(netId);
     if (!entry) return [];
-    if (!entry.nearKnown || (tick + netId) % REFRESH_TICKS === 0) {
+    if (!entry.nearKnown || (tick + Math.floor(netId / REFRESH_TICKS)) % REFRESH_TICKS === 0) {
       entry.near = new Set(this.near(netId, LIMITS.nearRadius, LIMITS.nearMax));
       entry.nearKnown = true;
     }
@@ -91,15 +96,21 @@ export class InterestGrid {
     return packet;
   }
 
-  #enter(cell: string, netId: number): void {
-    const members = this.#cells.get(cell);
-    if (members) members.add(netId);
-    else this.#cells.set(cell, new Set([netId]));
+  #growRanking(): void {
+    const bigger = new Float64Array(this.#ranking.length * 2);
+    bigger.set(this.#ranking);
+    this.#ranking = bigger;
   }
 
-  #exit(cell: string, netId: number): void {
+  #enter(cell: number, entry: Entry): void {
     const members = this.#cells.get(cell);
-    members?.delete(netId);
+    if (members) members.add(entry);
+    else this.#cells.set(cell, new Set([entry]));
+  }
+
+  #exit(cell: number, entry: Entry): void {
+    const members = this.#cells.get(cell);
+    members?.delete(entry);
     if (members?.size === 0) this.#cells.delete(cell);
   }
 }

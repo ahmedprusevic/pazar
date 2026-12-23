@@ -9,6 +9,7 @@
   "scripts": {
     "lint": "biome ci .",
     "format": "biome check --write .",
+    "bots": "pnpm --filter @pazar/server exec tsx scripts/bots.ts",
     "types": "pnpm -r --parallel run types",
     "test": "vitest run",
     "check": "pnpm run \"/^(lint|types|test)$/\""

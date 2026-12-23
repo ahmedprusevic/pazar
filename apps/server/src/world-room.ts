@@ -1,4 +1,5 @@
 import { type Client, CloseCode, Room, ServerError } from "@colyseus/core";
+import { Encoder } from "@colyseus/schema";
 import {
   decodePose,
   encodePose,
@@ -14,8 +15,13 @@ import { Mover } from "./mover.ts";
 import { Player, WorldState } from "./state.ts";
 import { TickStats } from "./tick-stats.ts";
 
+// Room for the full roster, which is sent whole to each new arrival.
+Encoder.BUFFER_SIZE = 128 * 1024;
+
 const MAX_NET_ID = 65535;
-const TICK_MS = 1000 / LIMITS.sendHz;
+/** Each update is sent in this many bursts, so the server is never busy for one long stretch. */
+const BURSTS = 5;
+const BURST_MS = 1000 / LIMITS.sendHz / BURSTS;
 
 export class WorldRoom extends Room<{ state: WorldState }> {
   override maxClients = LIMITS.worldCapacity;
@@ -29,12 +35,12 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   #grid = new InterestGrid();
   #usedIds = new Set<number>();
   #nextId = 0;
-  #tick = 0;
-  #stats = process.env.TICK_STATS === "1" ? new TickStats() : null;
+  #burst = 0;
+  #stats = process.env.TICK_STATS === "1" ? new TickStats(BURSTS) : null;
 
   override onCreate(): void {
     this.onMessageBytes("m", (client: Client, bytes: unknown) => this.#onMove(client, bytes));
-    this.setTimestep(() => this.#sendPositions(), TICK_MS);
+    this.setTimestep(() => this.#sendPositions(), BURST_MS);
   }
 
   override onAuth(_client: Client, options: unknown): Identity {
@@ -100,13 +106,15 @@ export class WorldRoom extends Room<{ state: WorldState }> {
 
   #sendPositions(): void {
     const started = performance.now();
+    const turn = this.#burst % BURSTS;
+    const tick = Math.floor(this.#burst / BURSTS);
     for (const client of this.clients) {
       const player = this.state.players.get(client.sessionId);
-      if (!player) continue;
-      const packet = this.#grid.packetFor(player.netId, this.#tick);
+      if (!player || player.netId % BURSTS !== turn) continue;
+      const packet = this.#grid.packetFor(player.netId, tick);
       if (packet.length > 0) client.sendBytes("p", encodePoses(packet));
     }
-    this.#tick++;
+    this.#burst++;
     this.#stats?.add(performance.now() - started, this.clients.length);
   }
 
