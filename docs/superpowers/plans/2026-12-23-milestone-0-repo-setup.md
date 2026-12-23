@@ -59,25 +59,60 @@ Workspace packages are `@pazar/shared`, `@pazar/world`, `@pazar/server`, `@pazar
 ```ts
 // limits.ts
 export const LIMITS = {
-  worldCapacity: 500, sendHz: 10, walkSpeed: 3, runSpeed: 6, maxSpeed: 8, maxBurstMetres: 4,
-  nearRadius: 40, nearMax: 50, farSlices: 10, nickMin: 2, nickMax: 20,
-  chatMax: 200, chatNearRadius: 30, chatNearPer10s: 5, chatWorldPer10s: 1,
-  voiceRadius: 25, voiceReleaseRadius: 30, voiceMax: 12, reconnectSeconds: 60,
+  worldCapacity: 500,
+  sendHz: 10,
+  walkSpeed: 3,
+  runSpeed: 6,
+  maxSpeed: 8,
+  maxBurstMetres: 4,
+  nearRadius: 40,
+  nearMax: 50,
+  farSlices: 10,
+  nickMin: 2,
+  nickMax: 20,
+  chatMax: 200,
+  chatNearRadius: 30,
+  chatNearPer10s: 5,
+  chatWorldPer10s: 1,
+  voiceRadius: 25,
+  voiceReleaseRadius: 30,
+  voiceMax: 12,
+  reconnectSeconds: 60,
 } as const;
 // identity.ts
 export type AvatarId = "a" | "b" | "c" | "d";
-export interface Identity { deviceId: string; nickname: string; avatar: AvatarId; colour: number } // colour 0-7
+export interface Identity {
+  deviceId: string;
+  nickname: string;
+  avatar: AvatarId;
+  colour: number;
+} // colour 0-7
 export function parseIdentity(input: unknown): Identity | null; // trims, collapses inner whitespace
 // chat.ts
 export type ChatChannel = "near" | "world";
-export interface ChatSend { channel: ChatChannel; text: string }
-export interface ChatMessage extends ChatSend { from: string; nickname: string; at: number } // from = sessionId
+export interface ChatSend {
+  channel: ChatChannel;
+  text: string;
+}
+export interface ChatMessage extends ChatSend {
+  from: string;
+  nickname: string;
+  at: number;
+} // from = sessionId
 export function parseChatSend(input: unknown): ChatSend | null;
 // movement.ts
 export type Anim = 0 | 1 | 2; // idle, walk, run
-export interface Pose { x: number; y: number; z: number; yaw: number; anim: Anim } // yaw radians
-export interface NetPose extends Pose { netId: number }
-export function encodePose(p: Pose): Uint8Array;               // 8 bytes
+export interface Pose {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  anim: Anim;
+} // yaw radians
+export interface NetPose extends Pose {
+  netId: number;
+}
+export function encodePose(p: Pose): Uint8Array; // 8 bytes
 export function decodePose(b: Uint8Array): Pose | null;
 export function encodePoses(list: readonly NetPose[]): Uint8Array; // 10 bytes each, netId u16 first
 export function decodePoses(b: Uint8Array): NetPose[] | null;
@@ -97,20 +132,27 @@ test("pose survives a round trip within 2 cm", () => {
 });
 test("bad packets are rejected", () => {
   expect(decodePose(new Uint8Array(7))).toBeNull();
-  expect(decodePose(new Uint8Array([0,0,0,0,0,0,0,9]))).toBeNull();
+  expect(decodePose(new Uint8Array([0, 0, 0, 0, 0, 0, 0, 9]))).toBeNull();
   expect(decodePoses(new Uint8Array(11))).toBeNull();
 });
 test("decodes from a view into a larger buffer", () => {
-  const big = new Uint8Array(20); big.set(encodePose({ x: 5, y: 0, z: 0, yaw: 0, anim: 1 }), 6);
+  const big = new Uint8Array(20);
+  big.set(encodePose({ x: 5, y: 0, z: 0, yaw: 0, anim: 1 }), 6);
   expect(decodePose(big.subarray(6, 14))!.x).toBeCloseTo(5);
 });
 const id = { deviceId: "3f0e7c1a-1111-4222-8333-444455556666", avatar: "a", colour: 0 };
 test.each([["  Šaćir  "], ["Ћамил"], ["Pazar 🏔️"], ["<b>x</b>"]])("accepts %s", (nickname) =>
-  expect(parseIdentity({ ...id, nickname })?.nickname).toBe(nickname.trim()));
-test.each([[""], ["   "], ["a"], ["x".repeat(21)], ["a\u0000b"], ["\u202Eabc"], [42]])("rejects %j", (nickname) =>
-  expect(parseIdentity({ ...id, nickname })).toBeNull());
+  expect(parseIdentity({ ...id, nickname })?.nickname).toBe(nickname.trim()),
+);
+test.each([[""], ["   "], ["a"], ["x".repeat(21)], ["a\u0000b"], ["\u202Eabc"], [42]])(
+  "rejects %j",
+  (nickname) => expect(parseIdentity({ ...id, nickname })).toBeNull(),
+);
 test("chat text is trimmed, 1 to 200 characters", () => {
-  expect(parseChatSend({ channel: "near", text: " selam " })).toEqual({ channel: "near", text: "selam" });
+  expect(parseChatSend({ channel: "near", text: " selam " })).toEqual({
+    channel: "near",
+    text: "selam",
+  });
   expect(parseChatSend({ channel: "near", text: " " })).toBeNull();
   expect(parseChatSend({ channel: "world", text: "x".repeat(201) })).toBeNull();
   expect(parseChatSend({ channel: "admin", text: "x" })).toBeNull();
@@ -159,14 +201,20 @@ export const placeholderWorld: WorldManifest;
 // state.ts, using the @colyseus/schema 5 builder: schema({ ... }, "Player"), t.string(), t.uint16(), t.map(Player)
 // Player: netId u16, nickname, avatar, colour u8, connected boolean.  WorldState: players: map by sessionId
 // mover.ts
-export class Mover { constructor(start: Pose, bounds: WorldManifest["bounds"], now: number);
-  readonly pose: Pose; tryMove(next: Pose, now: number): boolean }
+export class Mover {
+  constructor(start: Pose, bounds: WorldManifest["bounds"], now: number);
+  readonly pose: Pose;
+  tryMove(next: Pose, now: number): boolean;
+}
 // interest.ts
-export class InterestGrid { set(netId: number, pose: Pose): void; remove(netId: number): void;
-  near(netId: number, radius: number, max: number): number[];        // nearest first, never self
-  packetFor(netId: number, tick: number): NetPose[] }                // near ones + this tick's 1/farSlices of the rest
+export class InterestGrid {
+  set(netId: number, pose: Pose): void;
+  remove(netId: number): void;
+  near(netId: number, radius: number, max: number): number[]; // nearest first, never self
+  packetFor(netId: number, tick: number): NetPose[];
+} // near ones + this tick's 1/farSlices of the rest
 // app.ts
-export function createApp(): Server;   // room name "world"
+export function createApp(): Server; // room name "world"
 ```
 
 Messages: client sends bytes `"m"` (one pose). Server sends bytes `"p"` (poses), and `"fix"` (one pose) when a move is refused. On join the server sends `"fix"` with the spawn pose.
@@ -228,19 +276,34 @@ Messages: `chat:send` (ChatSend), `chat:message` (ChatMessage), `chat:refused` (
 
 ```ts
 export function loadIdentity(s: Storage | null): Identity | null;
-export function saveIdentity(s: Storage | null, id: Identity): void;    // never throws
+export function saveIdentity(s: Storage | null, id: Identity): void; // never throws
 export function showEntry(root: HTMLElement, saved: Identity | null): Promise<Identity>;
 export type NetStatus = "connected" | "reconnecting" | "lost";
 export interface Net {
-  sessionId: string; sendPose(p: Pose): void; send(type: string, payload?: unknown): void;
+  sessionId: string;
+  sendPose(p: Pose): void;
+  send(type: string, payload?: unknown): void;
   on(type: string, handler: (payload: any) => void): () => void;
-  onFix(h: (p: Pose) => void): () => void; onStatus(h: (s: NetStatus) => void): () => void;
-  peers: Peers; leave(): void;
+  onFix(h: (p: Pose) => void): () => void;
+  onStatus(h: (s: NetStatus) => void): () => void;
+  peers: Peers;
+  leave(): void;
 }
 export function connect(url: string, id: Identity): Promise<Net>;
-export interface Peer { sessionId: string; netId: number; nickname: string; avatar: AvatarId; colour: number }
-export class Peers { list(): Peer[]; push(poses: NetPose[], now: number): void; poseAt(netId: number, now: number): Pose | null }
-export type StringKey = keyof typeof import("./i18n/sr").sr; export function tr(key: StringKey): string;
+export interface Peer {
+  sessionId: string;
+  netId: number;
+  nickname: string;
+  avatar: AvatarId;
+  colour: number;
+}
+export class Peers {
+  list(): Peer[];
+  push(poses: NetPose[], now: number): void;
+  poseAt(netId: number, now: number): Pose | null;
+}
+export type StringKey = keyof typeof import("./i18n/sr").sr;
+export function tr(key: StringKey): string;
 ```
 
 - [ ] **Step 1: Write failing tests:** `sr` and `en` have identical keys; a storage that throws still allows entry; without WebGL2 the page shows `tr("unsupported")` and no form; a saved identity pre-fills the form; a one-letter nickname shows the error and does not resolve; `poseAt` returns the midpoint between two samples 100 ms apart, turns the short way across 0/2π, holds the last pose when data stops, and jumps instead of sliding when two samples are over 20 m apart.
@@ -259,12 +322,25 @@ export type StringKey = keyof typeof import("./i18n/sr").sr; export function tr(
 **Interfaces produced:**
 
 ```ts
-export interface MoveIntent { x: number; z: number; run: boolean } // length at most 1, camera-relative
-export class Walker { static create(m: WorldManifest): Promise<Walker>;
-  step(intent: MoveIntent, cameraYaw: number, dt: number): Pose; teleport(p: Pose): void }
-export function loadSplats(scene: THREE.Scene, m: WorldManifest, quality: "phone" | "desktop"): Promise<void>;
-export class AvatarCrowd { constructor(scene: THREE.Scene, detailedMax: number);
-  update(peers: { peer: Peer; pose: Pose }[], camera: THREE.Camera, dt: number): void }
+export interface MoveIntent {
+  x: number;
+  z: number;
+  run: boolean;
+} // length at most 1, camera-relative
+export class Walker {
+  static create(m: WorldManifest): Promise<Walker>;
+  step(intent: MoveIntent, cameraYaw: number, dt: number): Pose;
+  teleport(p: Pose): void;
+}
+export function loadSplats(
+  scene: THREE.Scene,
+  m: WorldManifest,
+  quality: "phone" | "desktop",
+): Promise<void>;
+export class AvatarCrowd {
+  constructor(scene: THREE.Scene, detailedMax: number);
+  update(peers: { peer: Peer; pose: Pose }[], camera: THREE.Camera, dt: number): void;
+}
 export function pickDetailed(distances: { netId: number; d: number }[], max: number): Set<number>;
 ```
 
@@ -288,12 +364,22 @@ export function pickDetailed(distances: { netId: number; d: number }[], max: num
 
 ```ts
 export interface ClientFeatureContext {
-  net: Net; hud: HTMLElement; tr: typeof tr;
-  self(): Pose; muted: { has(sessionId: string): boolean; toggle(sessionId: string): void; onChange(h: () => void): () => void };
+  net: Net;
+  hud: HTMLElement;
+  tr: typeof tr;
+  self(): Pose;
+  muted: {
+    has(sessionId: string): boolean;
+    toggle(sessionId: string): void;
+    onChange(h: () => void): () => void;
+  };
   bubble(sessionId: string, text: string): void;
   onFrame(h: (dt: number) => void): () => void;
 }
-export interface ClientFeature { name: string; mount(ctx: ClientFeatureContext): () => void }
+export interface ClientFeature {
+  name: string;
+  mount(ctx: ClientFeatureContext): () => void;
+}
 ```
 
 - [ ] **Step 1: Write failing tests:** a message of `<b>x</b>` appears as literal text with no `b` element; messages from a muted person are not shown; `chat:refused` with `rate` shows `tr("chatSlowDown")`; only the last 100 messages are kept; Enter during IME composition does not send.
@@ -308,7 +394,10 @@ export interface ClientFeature { name: string; mount(ctx: ClientFeatureContext):
 **Interfaces produced:**
 
 ```ts
-export function selectVoices(candidates: { id: string; distance: number }[], current: ReadonlySet<string>): Set<string>;
+export function selectVoices(
+  candidates: { id: string; distance: number }[],
+  current: ReadonlySet<string>,
+): Set<string>;
 export type VoiceState = "off" | "connecting" | "listening" | "talking" | "denied" | "unavailable";
 ```
 

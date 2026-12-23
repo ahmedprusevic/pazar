@@ -64,15 +64,15 @@ The corner filmed for milestone 1 is where Stevana Nemanje meets the square. Eve
 
 pnpm monorepo, TypeScript throughout, Node 24.
 
-| Unit | Purpose |
-|---|---|
-| `apps/web` | Vite + Three.js + Spark client. Entry screen, world rendering, avatar control, chat and voice UI. Plain TypeScript and DOM for UI; no UI framework. |
-| `apps/server` | Colyseus server. Rooms, presence, movement validation, chat, voice access, moderation. |
-| Voice server | Self-hosted LiveKit, run locally in development. The game server issues access tokens. |
-| `packages/shared` | Message types, state schema, limits and validation used by both apps. |
-| `packages/world` | World manifest type and loader: list of sections (splat URL, collision URL), spawn points, bounds, scale. |
-| `tools/capture` | Scripts and written guide: from trained splat to cleaned, scaled, streamed splat plus collision mesh. |
-| `docs/` | This design, decision records, capture guide. |
+| Unit              | Purpose                                                                                                                                             |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/web`        | Vite + Three.js + Spark client. Entry screen, world rendering, avatar control, chat and voice UI. Plain TypeScript and DOM for UI; no UI framework. |
+| `apps/server`     | Colyseus server. Rooms, presence, movement validation, chat, voice access, moderation.                                                              |
+| Voice server      | Self-hosted LiveKit, run locally in development. The game server issues access tokens.                                                              |
+| `packages/shared` | Message types, state schema, limits and validation used by both apps.                                                                               |
+| `packages/world`  | World manifest type and loader: list of sections (splat URL, collision URL), spawn points, bounds, scale.                                           |
+| `tools/capture`   | Scripts and written guide: from trained splat to cleaned, scaled, streamed splat plus collision mesh.                                               |
+| `docs/`           | This design, decision records, capture guide.                                                                                                       |
 
 **World convention:** metres, Y up, origin at the main spawn point. Each scene is a manifest plus asset files. Scene assets are not stored in git; they live in object storage and are referenced by URL. The repo contains a small generated placeholder scene so everything runs without a scan.
 
